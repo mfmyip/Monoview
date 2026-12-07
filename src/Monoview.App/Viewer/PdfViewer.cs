@@ -995,6 +995,7 @@ public sealed partial class PdfViewer : UserControl
 
     private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
+        if (_tool == MarkupTool.Redact) return; // two quick clicks on marks are not a word selection
         var p = e.GetPosition(_surface);
         if (HandleFormDoubleTap(p) || HandleShapeDoubleTap(p)) return;
         // A double-click on a markup opens its comment, as in Acrobat.
@@ -1056,6 +1057,10 @@ public sealed partial class PdfViewer : UserControl
         // Marking the selection comes first, the comment at the top, as in Acrobat.
         var menu = new MenuFlyout();
         AddMarkupItems(menu, () => HasSelection);
+        var redact = new MenuFlyoutItem { Text = "Mark for redaction" };
+        redact.Click += (_, _) => RedactSelectionRequested?.Invoke(this, EventArgs.Empty);
+        menu.Items.Add(redact);
+        menu.Opening += (_, _) => redact.IsEnabled = HasSelection;
         menu.Items.Add(new MenuFlyoutSeparator());
         var copy = new MenuFlyoutItem { Text = "Copy", Icon = new SymbolIcon(Symbol.Copy) };
         copy.Click += async (_, _) => await CopySelectionAsync();
@@ -1119,6 +1124,7 @@ public sealed partial class PdfViewer : UserControl
         DrawShapeOverlay(view);
         DrawCommentMarkers(view);
         DrawMarkupSelection(view);
+        DrawRedactionMarks(view);
 
         bool hasHits = _hits.TryGetValue(page, out var hits);
         (int Start, int End)? selection = SelectionOnPage(page);
