@@ -52,6 +52,7 @@ internal static class HelpDialogs
             ("Draw, line, arrow, rectangle, ellipse", "Drag on the page; the bar sets color, fill and line width"),
             ("Text box / note", "Drag or click, then type; double-click a text box or click a note to change it"),
             ("Crop", "Drag over the part of the page to keep"),
+            ("Redact", "Drag over an area, or select text first; click a mark to take it off. Save redacted copy removes it"),
             ("Drag / drag the corner / Delete", "Move / resize / delete the selected object"),
             ("Esc", "Back to Select"),
         ]),

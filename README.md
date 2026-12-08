@@ -36,7 +36,7 @@
 
 Most PDF apps on Windows are slow to open, crowded with panels and keen to sell you a subscription. macOS has Preview: it opens at once, gets out of the way, and still does the everyday jobs well.
 
-Monoview brings that to Windows. It is a native WinUI 3 app built on PDFium, the engine inside Chrome. It renders only the pages you see, so big files stay smooth. Everything you add is saved as standard PDF annotations, so Acrobat, Edge and Preview show your highlights, notes and signatures too. There is no account, no ads and no telemetry, and form scripts never run.
+Monoview brings that to Windows. It is a native WinUI 3 app built on PDFium, the engine inside Chrome. It renders only the pages you see, so big files stay smooth. Your markup is saved as standard PDF annotations, so Acrobat, Edge and Preview show your highlights, notes and signatures too. There is no account, no ads and no telemetry, and form scripts never run.
 
 ## Features
 
@@ -62,6 +62,12 @@ Monoview brings that to Windows. It is a native WinUI 3 app built on PDFium, the
 ### 📝 Forms
 - Fill text fields, check boxes, radio buttons, drop-downs and lists.
 - Tab between fields. Copy and paste work inside them.
+
+### ⬛ Redaction
+- Mark areas or selected text, check the marks, then save a redacted copy.
+- The copy is rebuilt from pictures of the pages, with the marked pixels painted black. Hidden text, comments, form values, bookmarks and metadata of the original are not carried into it.
+- The trade-off: the copy has no selectable text in other readers, no links, form fields, signatures or password, and it can be much larger. Monoview can still search it with live text.
+- Your original file is not changed. Look through the copy before you share it.
 
 ### 📄 Pages
 - Edit pages mode keeps the sidebar read-only until you turn it on, so a stray drag can't change your file.
@@ -203,7 +209,7 @@ dotnet test tests/Monoview.Engine.Tests
 
 | Folder | What it holds |
 |---|---|
-| `src/Monoview.Engine` | The PDFium wrapper: rendering, text, search, annotations, forms, page operations and saving. No UI code. |
+| `src/Monoview.Engine` | The PDFium wrapper: rendering, text, search, annotations, forms, page operations, redaction and saving. No UI code. |
 | `src/Monoview.App` | The WinUI 3 app: windows, tabs, toolbar, sidebar, the page viewer and dialogs. |
 | `tests/Monoview.Engine.Tests` | Engine tests. They generate their own PDFs, so no sample files are needed. |
 | `tests/Monoview.Benchmarks` | A startup benchmark that measures the time to the first sharp page. |
@@ -217,7 +223,6 @@ dotnet test tests/Monoview.Engine.Tests
 
 ## Roadmap
 
-- Redaction that truly removes content, not just covers it.
 - More shapes: rounded rectangles, speech bubbles, stars and polygons.
 - Font, bold and italic for text boxes; dashed lines and arrow ends.
 - A winget package and a signed build.

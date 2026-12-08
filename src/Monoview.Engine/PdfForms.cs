@@ -23,6 +23,7 @@ public enum FormPointer { Move, Down, Up, DoubleClick }
 public sealed partial class PdfDocument
 {
     private const int FormTypeNone = 0;
+    private const byte FormHighlightAlpha = 70;
     private const int ModifierShift = 1, ModifierControl = 2, ModifierAlt = 4; // FWL_EVENTFLAG_*
     private const int ChoiceEditFlag = 1 << 18; // FPDF_FORMFLAG_CHOICE_EDIT
 
@@ -70,7 +71,7 @@ public sealed partial class PdfDocument
         }
         // Fields show a light tint, like Acrobat, so they're easy to find.
         FPDF_SetFormFieldHighlightColor(_form, 0, 0xFFE4DD);
-        FPDF_SetFormFieldHighlightAlpha(_form, 70);
+        FPDF_SetFormFieldHighlightAlpha(_form, FormHighlightAlpha);
     }
 
     /// <summary>Stops the form engine before the document closes; runs on the PDFium thread.</summary>
