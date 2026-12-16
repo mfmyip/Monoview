@@ -420,7 +420,8 @@ public sealed partial class PdfViewer : UserControl
         int i = view.Index;
         Canvas.SetLeft(view, _left[i]);
         Canvas.SetTop(view, _top[i]);
-        if (Math.Abs(view.Width - _w[i]) > 0.01 || double.IsNaN(view.Width))
+        // Height too: a rotated page that refits to the window keeps its width.
+        if (double.IsNaN(view.Width) || Math.Abs(view.Width - _w[i]) > 0.01 || Math.Abs(view.Height - _h[i]) > 0.01)
         {
             view.MarkTilesStale(_w[i]);
             view.Width = _w[i];
