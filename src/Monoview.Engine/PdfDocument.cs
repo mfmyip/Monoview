@@ -140,27 +140,34 @@ public sealed partial class PdfDocument : IDisposable
         {
             var page = GetPage(pageIndex);
             var left = hideAnnot is { } index ? new[] { index } : [];
-            void Render(byte[] into, IReadOnlyList<int> hidden, bool form) =>
-                RenderRegion(page, into, region, fullWidth, fullHeight, rotate, hidden, form);
-            var pixels = new byte[region.Width * 4 * region.Height];
-            // The form layer is drawn over the page, so form fields would cover every object added after them.
-            // Draw those objects back over it: they are what changes when they're drawn.
-            var above = _form == IntPtr.Zero ? [] : ObjectsAboveFormFields(page.__Instance).Except(left).ToArray();
-            if (above.Length == 0)
-            {
-                Render(pixels, left, form: true);
-                return new RenderedBitmap(region.Width, region.Height, pixels);
-            }
-            Render(pixels, [.. left, .. above], form: false);
-            var without = (byte[])pixels.Clone();
-            var with = new byte[pixels.Length];
-            Render(with, left, form: false);
-            Render(pixels, [.. left, .. above], form: true);
-            for (int i = 0; i < pixels.Length; i += 4)
-                if (with[i] != without[i] || with[i + 1] != without[i + 1] || with[i + 2] != without[i + 2])
-                    Buffer.BlockCopy(with, i, pixels, i, 4);
-            return new RenderedBitmap(region.Width, region.Height, pixels);
+            return new RenderedBitmap(region.Width, region.Height,
+                RenderPixels(page, region, fullWidth, fullHeight, rotate, left, RenderFlagLcdText));
         }, priority, ct);
+    }
+
+    /// <summary>The region's pixels, annotations and form fields drawn, with the <paramref name="left"/> annotations out.</summary>
+    private byte[] RenderPixels(FpdfPageT page, PixelRect region, int fullWidth, int fullHeight, int rotate, int[] left, int textFlags)
+    {
+        void Render(byte[] into, IReadOnlyList<int> hidden, bool form) =>
+            RenderRegion(page, into, region, fullWidth, fullHeight, rotate, hidden, form, textFlags);
+        var pixels = new byte[region.Width * 4 * region.Height];
+        // The form layer is drawn over the page, so form fields would cover every object added after them.
+        // Draw those objects back over it: they are what changes when they're drawn.
+        var above = _form == IntPtr.Zero ? [] : ObjectsAboveFormFields(page.__Instance).Except(left).ToArray();
+        if (above.Length == 0)
+        {
+            Render(pixels, left, form: true);
+            return pixels;
+        }
+        Render(pixels, [.. left, .. above], form: false);
+        var without = (byte[])pixels.Clone();
+        var with = new byte[pixels.Length];
+        Render(with, left, form: false);
+        Render(pixels, [.. left, .. above], form: true);
+        for (int i = 0; i < pixels.Length; i += 4)
+            if (with[i] != without[i] || with[i + 1] != without[i + 1] || with[i + 2] != without[i + 2])
+                Buffer.BlockCopy(with, i, pixels, i, 4);
+        return pixels;
     }
 
     /// <summary>
@@ -168,7 +175,7 @@ public sealed partial class PdfDocument : IDisposable
     /// annotations left out for this render only, and with the form layer when <paramref name="form"/>.
     /// </summary>
     private void RenderRegion(FpdfPageT page, byte[] pixels, PixelRect region, int fullWidth, int fullHeight, int rotate,
-        IReadOnlyList<int> hidden, bool form)
+        IReadOnlyList<int> hidden, bool form, int textFlags)
     {
         var annots = hidden.Select(i => FPDFPage_GetAnnot(page.__Instance, i)).Where(a => a != IntPtr.Zero).ToList();
         var flags = annots.Select(FPDFAnnot_GetFlags).ToList();
@@ -180,9 +187,9 @@ public sealed partial class PdfDocument : IDisposable
         {
             fpdfview.FPDFBitmapFillRect(bitmap, 0, 0, region.Width, region.Height, 0xFFFFFFFF);
             fpdfview.FPDF_RenderPageBitmap(bitmap, page, -region.X, -region.Y, fullWidth, fullHeight, rotate,
-                RenderFlagAnnot | RenderFlagLcdText);
+                RenderFlagAnnot | textFlags);
             // Without FPDF_ANNOT: with it, the form layer also draws the pop-up note PDFium opens for any object the mouse is over.
-            if (form) DrawForm(bitmap.__Instance, page.__Instance, -region.X, -region.Y, fullWidth, fullHeight, rotate, RenderFlagLcdText);
+            if (form) DrawForm(bitmap.__Instance, page.__Instance, -region.X, -region.Y, fullWidth, fullHeight, rotate, textFlags);
         }
         finally
         {

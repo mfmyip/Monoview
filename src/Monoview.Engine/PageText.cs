@@ -103,6 +103,19 @@ public sealed class PageText
         return rects;
     }
 
+    /// <summary>
+    /// The areas to mark so that redacting removes the characters in [start, start + count): <see cref="GetRects"/>
+    /// grown a little, as character boxes hug the letters and their soft edges would show around a tight box.
+    /// </summary>
+    public List<NormRect> GetRedactionRects(int start, int count, PageSize size) =>
+        GetRects(start, count).Select(r =>
+        {
+            // A point and a half, or a tenth of the line height for large text.
+            double pad = Math.Max(1.5, 0.1 * r.Height * size.Height);
+            float x = (float)(pad / size.Width), y = (float)(pad / size.Height);
+            return new NormRect(Math.Max(0, r.Left - x), Math.Max(0, r.Top - y), Math.Min(1, r.Right + x), Math.Min(1, r.Bottom + y));
+        }).ToList();
+
     private static bool SameLine(NormRect line, NormRect c)
     {
         float overlap = Math.Min(line.Bottom, c.Bottom) - Math.Max(line.Top, c.Top);

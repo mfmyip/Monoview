@@ -76,6 +76,7 @@ public sealed partial class MainWindow
             (MarkupTool.TextBox, "Text box: drag or click, then type", () => new TextBlock { Text = "T", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center }),
             (MarkupTool.Note, "Note: click to add a sticky note", () => PathIcon("M2,2 L15,2 L15,11 L11,15 L2,15 Z M11,15 L11,11 L15,11")),
             (MarkupTool.Crop, "Crop: drag over the part of the page to keep", () => PathIcon("M4,1 L4,13 L16,13 M1,4 L13,4 L13,16")),
+            (MarkupTool.Redact, "Redact: mark selected text or areas to remove for good", () => PathIcon("M2,5 L15,5 L15,12 L2,12 Z", filled: true)),
         };
         foreach (var (tool, name, icon) in tools)
         {
@@ -130,6 +131,7 @@ public sealed partial class MainWindow
             MarkupBar.Children.Add(button);
         _contextLabel = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0), Opacity = 0.7 };
         MarkupBar.Children.Add(_contextLabel);
+        AddRedactionButtons();
 
         UpdateStyleControls();
         SetMarkupBarVisible(AppSettings.Current.MarkupBarVisible);
@@ -272,12 +274,15 @@ public sealed partial class MainWindow
             ShapeKind.TextBox => "text box", ShapeKind.Note => "note", _ => "",
         };
         _contextLabel!.Text = context is null ? "" : context.Value.Selected ? $"Selected {noun}" : $"New {noun}s";
+        UpdateRedactionControls();
     }
 
     private void SelectTool(MarkupTool tool)
     {
         if (CurrentView is not { } view) return;
         SetHighlighterMode(false);
+        // Text selected before picking Redact is marked straight away.
+        if (tool == MarkupTool.Redact && view.Viewer.Tool != tool && view.Viewer.HasSelection) _ = MarkSelectionForRedactionAsync(view);
         // Clicking the active tool again goes back to Select.
         view.Viewer.Tool = view.Viewer.Tool == tool ? MarkupTool.Select : tool;
         UpdateToolButtons();

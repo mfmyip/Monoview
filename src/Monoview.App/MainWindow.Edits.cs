@@ -38,6 +38,14 @@ public sealed partial class MainWindow
         int? page = null, IReadOnlyList<int>? select = null, IReadOnlyList<int>? carry = null)
     {
         var previous = old.Document;
+        bool marked = HasRedactionMarks(old);
+        // The new view starts without marks, whichever way it is made.
+        void SayMarksGone()
+        {
+            if (!marked) return;
+            ShowError("Redaction marks removed", "The document changed, so mark the areas again.");
+            ErrorBar.Severity = InfoBarSeverity.Warning;
+        }
         if (carry is not null || (!ReferenceEquals(previous, doc) && page is null && select is null && previous.PageSizes.SequenceEqual(doc.PageSizes)))
         {
             old.ReplaceDocument(doc, carry, select);
@@ -45,6 +53,7 @@ public sealed partial class MainWindow
             if (page is { } shown) old.Viewer.NavigateTo(shown);
             UpdateTabHeader(tab);
             OnCurrentDocumentChanged();
+            SayMarksGone();
             return;
         }
 
@@ -61,6 +70,7 @@ public sealed partial class MainWindow
         tab.Tag = view;
         UpdateTabHeader(tab);
         OnCurrentDocumentChanged();
+        SayMarksGone();
     }
 
     private async Task RunPageRequestAsync(DocumentView view, PageRequest request)

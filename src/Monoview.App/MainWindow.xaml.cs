@@ -105,7 +105,7 @@ public sealed partial class MainWindow : Window
         // The window's X: ask about unsaved changes first.
         AppWindow.Closing += async (_, e) =>
         {
-            if (_exitConfirmed || !DocumentViews().Any(v => v.Document.IsModified)) return;
+            if (_exitConfirmed || !DocumentViews().Any(v => v.Document.IsModified || HasRedactionMarks(v))) return;
             e.Cancel = true;
             await CloseWindowAsync();
         };
@@ -277,6 +277,7 @@ public sealed partial class MainWindow : Window
         var state = view.Viewer.CaptureState();
         bool sidebar = view.IsSidebarVisible;
         var history = HistoryFor(tab);
+        var redactions = view.Viewer.RedactionMarks.ToList();
         _histories.Remove(tab);
         DocumentHost.Children.Remove(view);
         view.Close(closeDocument: false);
@@ -292,6 +293,8 @@ public sealed partial class MainWindow : Window
             moved.SetSidebarVisible(sidebar);
         }
         target._histories[target.AddTab(moved, incoming?.Index ?? index)] = history;
+        moved.Viewer.SetRedactionMarks(redactions);
+        target.UpdateStyleControls();
         target.BringToFront();
         if (Tabs.TabItems.Count == 0)
         {
@@ -453,6 +456,12 @@ public sealed partial class MainWindow : Window
         view.Viewer.ToolChanged += (s, _) => { if (ReferenceEquals(s, CurrentView?.Viewer)) UpdateToolButtons(); };
         view.Viewer.SelectionChanged += (s, _) => { if (ReferenceEquals(s, CurrentView?.Viewer)) UpdateStyleControls(); };
         view.Viewer.SelectedMarkupChanged += (s, _) => { if (ReferenceEquals(s, CurrentView?.Viewer)) UpdateHighlightSwatch(); };
+        view.Viewer.RedactionMarksChanged += (s, _) => { if (ReferenceEquals(s, CurrentView?.Viewer)) UpdateStyleControls(); };
+        view.Viewer.RedactSelectionRequested += (_, _) =>
+        {
+            SetMarkupBarVisible(true); // its Save redacted copy button is the next step
+            _ = MarkSelectionForRedactionAsync(view);
+        };
         // A dot before the file name marks unsaved changes, as in most editors.
         view.Viewer.PagesEdited += (_, _) =>
         {
@@ -651,7 +660,11 @@ public sealed partial class MainWindow : Window
     private async Task SaveAsync(string? target = null)
     {
         if (Tabs.SelectedItem is not TabViewItem tab || tab.Tag is not DocumentView view) return;
-        if (target is null && !view.Document.IsModified) return; // nothing to save
+        if (target is null && !view.Document.IsModified)
+        {
+            WarnMarksNotApplied();
+            return; // nothing to save
+        }
         if (target is null && DocumentFiles.IsImage(view.Document.Path))
         {
             await SaveAsAsync(); // never write PDF bytes into a picture file
@@ -685,7 +698,9 @@ public sealed partial class MainWindow : Window
             target = source;
         }
 
+        var redactions = view.Viewer.RedactionMarks.ToList(); // saving keeps the pages, so the marks stay good
         bool reopened = await ReopenAsync(tab, view, target);
+        if (reopened) (tab.Tag as DocumentView)?.Viewer.SetRedactionMarks(redactions);
         if (reopened) HistoryFor(tab).MarkAllUnsaved(); // the file on disk now matches only the current state
         if (reopened && target != source)
         {
@@ -696,6 +711,7 @@ public sealed partial class MainWindow : Window
         {
             ShowInfo($"Saved {Path.GetFileName(target)}");
         }
+        WarnMarksNotApplied();
     }
 
     private async Task SaveAsAsync()
@@ -725,6 +741,7 @@ public sealed partial class MainWindow : Window
     private async Task PrintAsync()
     {
         if (CurrentView is not { } view) return;
+        WarnMarksNotApplied();
         if (!_printServiceTried)
         {
             _printServiceTried = true;
@@ -793,7 +810,15 @@ public sealed partial class MainWindow : Window
     /// <summary>For a tab with unsaved changes: Save, Don't save or Cancel. Returns false on Cancel.</summary>
     private async Task<bool> ConfirmDiscardAsync(TabViewItem tab)
     {
-        if (tab.Tag is not DocumentView view || !view.Document.IsModified) return true;
+        if (tab.Tag is not DocumentView view) return true;
+        if (HasRedactionMarks(view))
+        {
+            Tabs.SelectedItem = tab;
+            if (!await ConfirmAsync("Close without redacting?",
+                    "You marked areas but haven't saved a redacted copy. The marks will be lost, and the file still has everything.", "Close"))
+                return false;
+        }
+        if (!view.Document.IsModified) return true;
         if (_dialogOpen || Root.XamlRoot is null) return false;
         Tabs.SelectedItem = tab;
         string name = Path.GetFileName(view.Document.Path);

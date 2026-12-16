@@ -16,7 +16,7 @@ namespace Monoview.App.Viewer;
 public sealed record StampPicture(int Width, int Height, byte[] Bgra);
 
 /// <summary>The markup bar's drawing tools. Select is the usual pointer: select text, or select and move objects.</summary>
-public enum MarkupTool { Select, Ink, Line, Arrow, Rectangle, Ellipse, TextBox, Note, Crop }
+public enum MarkupTool { Select, Ink, Line, Arrow, Rectangle, Ellipse, TextBox, Note, Crop, Redact }
 
 /// <summary>
 /// Objects on pages: drawing them with the markup tools, placing signatures, and selecting, moving, resizing,
@@ -63,7 +63,7 @@ public sealed partial class PdfViewer
         public (double X, double Y) End => Points[^1];
     }
 
-    /// <summary>The tool the pointer uses on pages. After a shape, text box or note it goes back to Select; freehand stays on.</summary>
+    /// <summary>The tool the pointer uses on pages. After a shape, text box or note it goes back to Select; freehand and Redact stay on.</summary>
     public MarkupTool Tool
     {
         get => _tool;
@@ -91,7 +91,7 @@ public sealed partial class PdfViewer
     /// <summary>The style of the next object of each kind.</summary>
     public Func<ShapeKind, ShapeStyle> StyleFor { get; set; } = _ => new(new MarkupColor(220, 40, 40));
 
-    /// <summary>The kind of object <paramref name="tool"/> makes; null for Select and Crop.</summary>
+    /// <summary>The kind of object <paramref name="tool"/> makes; null for Select, Crop and Redact.</summary>
     public static ShapeKind? KindOf(MarkupTool tool) => tool switch
     {
         MarkupTool.Ink or MarkupTool.Line or MarkupTool.Arrow => ShapeKind.Ink,
@@ -394,6 +394,10 @@ public sealed partial class PdfViewer
                 if (box.Width < 0.02 || box.Height < 0.02) break;
                 Tool = MarkupTool.Select;
                 CropRequested?.Invoke(this, (page, FromShown(box)));
+                break;
+            case MarkupTool.Redact:
+                MarkOrUnmark(page, box); // stays on: there is usually more than one thing to mark
+                if (_views.TryGetValue(page, out var marked)) RefreshOverlay(marked);
                 break;
             case MarkupTool.TextBox:
                 // A click gives a box of a useful size; a drag sets the width.
@@ -765,6 +769,16 @@ public sealed partial class PdfViewer
         Brush? stroke = s.Stroke is { } c ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B)) : null;
         Brush? fill = s.Fill is { } f ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, f.R, f.G, f.B)) : null;
         double thickness = s.Stroke is null ? 0 : Math.Max(1, s.LineWidth * k);
+        if (drawing.Tool == MarkupTool.Redact)
+        {
+            var area = Between(drawing.Start, drawing.End);
+            var mark = RedactionBox();
+            mark.Width = Math.Max(1, area.Width * w);
+            mark.Height = Math.Max(1, area.Height * h);
+            Canvas.SetLeft(mark, area.Left * w);
+            Canvas.SetTop(mark, area.Top * h);
+            return mark;
+        }
         Point Px((double X, double Y) p) => new(p.X * w, p.Y * h);
 
         switch (drawing.Tool)

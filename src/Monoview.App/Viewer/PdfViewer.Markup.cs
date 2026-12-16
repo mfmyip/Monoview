@@ -318,6 +318,7 @@ public sealed partial class PdfViewer
     public void ReplaceDocument(PdfDocument doc, IReadOnlyList<int>? carry = null)
     {
         SelectedMarkup = null;
+        SetRedactionMarks([]); // pages may have moved: a mark on the wrong page would leave its content in
         DetachForm(_doc);
         _doc = doc;
         AttachForm(doc);
